@@ -10,7 +10,7 @@ Procrustes fixes this. It takes the space left over at the bottom of each
 full page or column and shares it out over the spaces inside it: between
 paragraphs, around headings, lists, equations and figures, and above
 floating figures at the bottom. The text then ends exactly at the bottom
-margin. (Procrustes, in the Greek myth, made every guest fit his bed. This
+margin. ([Procrustes](https://en.wikipedia.org/wiki/Procrustes), in the Greek myth, made every guest fit his bed. This
 package only stretches.)
 
 ![The same two-column page set by Typst alone and with procrustes. Without it, the two columns end at different heights above the bottom margin; with it, both end exactly on the margin.](https://raw.githubusercontent.com/alexanderkoller/procrustes/main/docs/before-after.png)
