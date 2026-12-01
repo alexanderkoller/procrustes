@@ -13,7 +13,7 @@ floating figures at the bottom. The text then ends exactly at the bottom
 margin. ([Procrustes](https://en.wikipedia.org/wiki/Procrustes), in the Greek myth, made every guest fit his bed. This
 package only stretches.)
 
-![The same two-column page set by Typst alone and with procrustes. Without it, the two columns end at different heights above the bottom margin; with it, both end exactly on the margin.](https://raw.githubusercontent.com/alexanderkoller/procrustes/main/docs/before-after.png)
+![The same two-column page set by Typst alone and with procrustes. Without it, the two columns end at different heights above the bottom margin; with it, both end exactly on the margin.](docs/before-after.png)
 
 Procrustes never changes where Typst breaks a page or a column. It only
 moves the lines of a full page down. The last page of the document, and
@@ -79,8 +79,7 @@ Some things to know:
 - **One more layout pass.** Procrustes looks at where Typst put things and
   then stretches, so Typst lays the document out once more than without it.
 
-The [reference](https://github.com/alexanderkoller/procrustes/blob/main/docs/REFERENCE.md#limitations) explains each of these, and
-which could be fixed.
+See the [reference manual](docs/REFERENCE.md) for more detailed usage instructions.
 
 ## Templates: spaces at chosen points
 
@@ -90,6 +89,8 @@ Declare named kinds of space and call `stretch-before` and `stretch-after`
 in the element's show rule:
 
 ```typ
+#import "@preview/procrustes:0.1.0": *
+
 #show: flush-bottom.with(stretch: (extract: glue(12pt, plus: 2pt)))
 
 #show quote.where(block: true): it => {
@@ -100,9 +101,10 @@ in the element's show rule:
 }
 ```
 
-See [Spaces at chosen points](https://github.com/alexanderkoller/procrustes/blob/main/docs/REFERENCE.md#spaces-at-chosen-points) in the
-reference. Procrustes is the flush-bottom engine of the [tracl](https://github.com/coli-saar/tracl) package
-for ACL papers.
 
+## Acknowledgments
 
-License: Apache-2.0.
+The zero-height blocks with which procrustes keeps the natural spacing around
+lists, equations and other elements, while adding stretch next to them, are
+an idea from [faithful-acmart](https://github.com/fzaiser/faithful-acmart)
+by Fabian Zaiser.

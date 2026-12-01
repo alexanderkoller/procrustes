@@ -25,10 +25,12 @@ mkdir -p $RELEASE_DIR
 cp lib.typ $RELEASE_DIR/
 cp -r src $RELEASE_DIR/
 cp README.md $RELEASE_DIR/
+# (The documentation that the README links to; typst.toml excludes it from
+# the bundle that the compiler downloads.)
 cp -r docs $RELEASE_DIR/
 cp LICENSE $RELEASE_DIR/
 
 # replace version in typst.toml
-sed "s/VERSION/$VERSION/g" typst-package.toml > $RELEASE_DIR/typst.toml
+sed -e "s/VERSION/$VERSION/g" -e "s/^version = .*/version = \"$VERSION\"/" typst-package.toml > $RELEASE_DIR/typst.toml
 
 echo "Package is ready for release in $RELEASE_DIR."

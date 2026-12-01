@@ -168,7 +168,8 @@ Where a space stretches:
   block quotes, tables and figures** in the flow (`blocks`, by default
   with the stretch of the paragraph glue), if the paragraph or element on
   the other side is in the same completed column. procrustes frames each such
-  element with zero-height blocks in the element's show rule. These get the
+  element with zero-height blocks in the element's show rule (an idea from
+  [faithful-acmart](https://github.com/fzaiser/faithful-acmart)). These get the
   spacing that the template gives the element, so the natural spacing stays
   exactly as it is, and the stretch goes between them and the element.
   Lists, enumerations and term lists are split into one list per item, so
@@ -475,8 +476,9 @@ The package lives in its own repository, https://github.com/alexanderkoller/proc
 `publish-local.sh` installs the release under both `@local` and `@preview`.
 tracl and tracoli import `@preview/procrustes:...`, and Typst looks in the
 local data directory before downloading, so this lets them use a version
-that is not on Typst Universe yet. `create-github.sh` and `add-to-github.sh`
-prepare the pull request to Typst Universe, as for tracl.
+that is not on Typst Universe yet. To submit a release to Typst Universe,
+run [typst-publish](https://github.com/alexanderkoller/typst-publish) in this
+directory; it takes the package from `release/preview/procrustes/<version>`.
 
 `tests/universe/` checks procrustes with templates from Typst Universe (see
 [Tested templates](#tested-templates)); it needs only Typst and Python with
