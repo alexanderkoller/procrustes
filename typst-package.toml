@@ -1,0 +1,13 @@
+[package]
+name = "procrustes"
+version = "VERSION"
+compiler = "0.15.0"
+entrypoint = "lib.typ"
+authors = ["Alexander Koller <https://www.coli.uni-saarland.de/~koller/>"]
+license = "Apache-2.0"
+description = "Flush-bottom pages and columns, with stretchable space declared like LaTeX glue."
+repository = "https://github.com/alexanderkoller/procrustes"
+keywords = ["flushbottom", "vertical justification", "LaTeX", "layout", "columns"]
+categories = ["layout"]
+# (Shown in the README on Typst Universe, but not needed to compile.)
+exclude = ["docs/before-after.png"]
