@@ -21,6 +21,13 @@
 // The last page of the document and pages that end in an explicit page break
 // stay ragged.
 
+
+// ---------------------------------------------------------------------------
+// Import
+// ---------------------------------------------------------------------------
+
+#import "grid.typ": flush-grid, normalize-grid, grid-gap, emit-grid-stretch, grid-debug
+
 // ---------------------------------------------------------------------------
 // Configuration
 // ---------------------------------------------------------------------------
@@ -393,7 +400,18 @@
 // none). Only the stretch of these glues is added here; the natural sizes are
 // the template's (see `natural`). As in LaTeX, the paragraph glue is added
 // above a heading and below it, on top of the heading's own glue.
-#let auto-flow(body, paragraphs, headings, blocks, floats) = context {
+#let auto-flow(body, paragraphs, headings, blocks, floats, grid-metrics) = context {
+  let scope = here()
+  let emit-stretch(weight, par-gap: none) = {
+    if grid-metrics != none {
+      emit-grid-stretch(scope, weight, column-of, margin-of, grid-metrics, par-gap: par-gap)
+    } else if par-gap != none {
+      v(par-gap)
+      v(weight * 1fr, weak: true)
+    } else {
+      v(weight * 1fr, weak: true)
+    }
+  }
   let scope = here()
   // The stretch at the end of a column above a floating figure (see
   // float-below), after a paragraph: it replaces the paragraph's spacing,
@@ -403,7 +421,7 @@
   let float-stretch-after-par(next, self: none) = context {
     let previous = neighbor(scope, before: true, self: self)
     if float-weight > 0 and is-marker(previous, <procrustes-par-end>) and next() != none and float-below(scope, previous.location().position(), next()) {
-      v(float-weight * 1fr, weak: true)
+      emit-stretch(float-weight)
       block(height: 0pt, above: 0pt, below: par.spacing)
     }
   }
@@ -466,18 +484,29 @@
     // After a paragraph, a heading or another element. (Each part has its own
     // context, so that `here()` is where it is.)
     context {
-      let previous = neighbor(scope, before: true, self: self)
       let start = query(selector(<procrustes-x-start>).before(here()))
       let end = query(selector(<procrustes-x-end>).after(here()))
-      let open = (is-marker(previous, <procrustes-par-end>) or is-element(previous) or (previous != none and previous.func() == heading)) and start.len() > 0 and end.len() > 0 and whole(start.last(), end.first()) and {
+      let start-pos = if start.len() > 0 { start.last().location().position() }
+      let not-at-top = start-pos != none and start-pos.y > margin-of("top") + 0.5pt
+      let previous = neighbor(scope, before: true, self: self)
+      // When a show rule wraps a flow element (heading, equation, figure, ...)
+      // in a block (e.g. snap-block / snap-figure), `neighbor` can pick up
+      // that wrapped element itself at the same position as `start`.
+      if previous != none and previous.func() != metadata and start-pos != none {
+        let pp = previous.location().position()
+        if pp.page == start-pos.page and column-of(pp) == column-of(start-pos) and calc.abs(pp.y - start-pos.y) < 0.5pt {
+          previous = neighbor(scope, before: true, self: previous.location())
+        }
+      }
+      let open = not-at-top and (is-marker(previous, <procrustes-par-end>) or is-element(previous) or (previous != none and previous.func() == heading)) and start.len() > 0 and end.len() > 0 and whole(start.last(), end.first()) and {
         // (Where the previous paragraph or element ends.)
         let a = if is-element(previous) {
           let ends = query(selector(<procrustes-x-end>).before(here()))
           if ends.len() > 0 { ends.last().location().position() }
         } else { previous.location().position() }
-        a != none and open-between(scope, a, start.last().location().position())
+        a != none and open-between(scope, a, start-pos)
       }
-      v((if open { w } else { 0 }) * 1fr, weak: true)
+      emit-stretch(if open { w } else { 0 })
     }
     if marker [#metadata((scope: scope))<procrustes-block>]
     inner
@@ -493,7 +522,7 @@
       }
       // (Or above a floating figure at the end of the column.)
       let below-float = not open and float-weight > 0 and next != none and end.len() > 0 and float-below(scope, end.first().location().position(), next.location().position())
-      v((if open { w } else if below-float { float-weight } else { 0 }) * 1fr, weak: true)
+      emit-stretch(if open { w } else { 0 })
     }
     frame(false, piece in ("first", "middle"), [#metadata((scope: scope))<procrustes-x-end>])
   }
@@ -587,6 +616,15 @@
     // (Not a block around a floating figure, which is not in the flow.)
     [#context if not nested() and not holds-float(it.at("body", default: none)) [#metadata((scope: scope))<procrustes-block>]#no-flush(it)]
   }
+  let is-snapped(it) = it.has("label") and it.label == <procrustes-snapped>
+  show block: it => if it.height != 0pt and (is-snapped(it) or (wraps-element(it.at("body", default: none)) and not holds-caption(it.at("body", default: none)))) {
+    element(it, marker: true)
+  } else if it.height == 0pt {
+    no-flush(it)
+  } else {
+    // (Not a block around a floating figure, which is not in the flow.)
+    [#context if not nested() and not holds-float(it.at("body", default: none)) [#metadata((scope: scope))<procrustes-block>]#no-flush(it)]
+  }
   // (Not for shapes, grids and the like, which are mostly inside figures:
   // the nesting state does not reach into a floating figure, whose content
   // comes where it is placed.)
@@ -638,12 +676,14 @@
     let spec = heading-spec(it.level)
     if spec == none { return no-flush(it, heading: true) }
     context {
-      let gap = open-gap(scope)
-      // (The heading itself comes before here: its show rule makes this.)
-      let on = gap != none and gap.open and neighbor-is-paragraph(scope, before: true, self: it.location()) and not par-like(it.location(), true)
-      if on {
-        v((weight-of(to-sides(spec)) + extra()) * 1fr, weak: true)
-        separator(false)
+      if not nested() {
+        let gap = open-gap(scope)
+        // (The heading itself comes before here: its show rule makes this.)
+        let on = gap != none and gap.open and neighbor-is-paragraph(scope, before: true, self: it.location()) and not par-like(it.location(), true)
+        if on {
+          emit-stretch(weight-of(to-sides(spec)) + extra())
+          separator(false)
+        }
       }
     }
     // (No stretch above a floating figure at the end of the previous
@@ -668,15 +708,15 @@
       if gap != none and gap.open and not gap.heading-between {
         // Weak fractional space suppresses the natural par.spacing.
         // Restore that minimum explicitly, only for an internal gap.
-        v(par.spacing)
-        v(weight-of(paragraphs) * 1fr, weak: true)
+        // v(par.spacing)
+        emit-stretch(weight-of(paragraphs), par-gap: par.spacing)
       }
     } else if previous != none and previous.func() == heading {
       let spec = heading-spec(previous.level)
       let gap = if spec != none { open-gap(scope) }
       if gap != none and gap.open and not par-like(previous.location(), false) {
         separator(true)
-        v((weight-of(to-sides(spec), side: "below") + extra()) * 1fr, weak: true)
+        emit-stretch(weight-of(to-sides(spec), side: "below") + extra())
       }
     }
   }
@@ -704,7 +744,7 @@
         let previous = neighbor(scope, before: true)
         let after-float = float-weight > 0 and is-marker(previous, <procrustes-par-end>) and next() != none and float-below(scope, previous.location().position(), next())
         if after-float {
-          v(float-weight * 1fr, weak: true)
+          emit-stretch(float-weight)
           block(height: 0pt, above: 0pt, below: par.spacing)
           let indent = fields.at("first-line-indent", default: par.first-line-indent)
           if type(indent) == dictionary and not indent.at("all", default: false) and indent.amount != 0pt {
@@ -715,7 +755,7 @@
       }
     }
   }
-  [#metadata((scope: scope))<procrustes-document-start>]
+  place(top + left)[#metadata((scope: scope))<procrustes-document-start>]
   body
   [#metadata((scope: scope))<procrustes-document-end>]
 }
@@ -743,28 +783,56 @@
 ///   spacing that Typst or the template gives them. By default, the stretch
 ///   of `paragraphs` with `par.spacing` as the natural size.
 /// - `enabled`: false gives natural spacing everywhere.
-#let flush-bottom(body, enabled: true, stretch: (:), paragraphs: none, headings: none, blocks: auto, floats: auto) = {
+#let flush-bottom(body, enabled: true, stretch: (:), paragraphs: none, headings: none, blocks: auto, floats: auto, grid: none) = {
   assert(sys.version >= version(0, 15, 0),
     message: "procrustes needs Typst 0.15 or newer (weak fractional spacing).")
-  flush-enabled.update(enabled)
-  flush-stretch.update(stretch.pairs().map(((kind, value)) => (kind, to-sides(value))).to-dict())
+  let grid-cfg = normalize-grid(grid)
+  // Placer `set page(background: ...)` AVANT tout state.update pour éviter un saut de page vide.
+  show: it => if enabled and grid-cfg != none and grid-cfg.debug {
+    set page(background: grid-debug(
+      line-height: grid-cfg.line-height,
+      font-size: grid-cfg.font-size,
+      color: grid-cfg.debug-color,
+    ))
+    it
+  } else { it }
+
+  place(top + left)[
+    #flush-enabled.update(enabled)
+    #flush-stretch.update(stretch.pairs().map(((kind, value)) => (kind, to-sides(value))).to-dict())
+  ]
   if paragraphs != none { paragraphs = to-glue(paragraphs) }
-  // (By default, the stretch of the paragraph glue, with par.spacing as
-  // the natural size.)
   if blocks == auto { blocks = if paragraphs == none { none } else { (..paragraphs, par-spacing: true) } } else if blocks != none { blocks = to-glue(blocks) }
-  // (By default, twice the stretch of the paragraph glue, as in LaTeX:
-  // \textfloatsep has 2pt of stretch, \parskip 1pt.)
   if floats == auto { floats = if paragraphs == none { none } else { (..paragraphs, plus: 2 * paragraphs.plus) } } else if floats != none { floats = to-glue(floats) }
-  if enabled and (paragraphs != none or headings != none or blocks != none) {
-    // The automatic rules find the completed columns by introspection, so
-    // the last column and columns before a break never get stretch anyway.
-    auto-flow(body, paragraphs, headings, blocks, floats)
+
+  let run(content, grid-metrics) = if enabled and (paragraphs != none or headings != none or blocks != none) {
+    auto-flow(content, paragraphs, headings, blocks, floats, grid-metrics)
   } else {
-    // Only the stretch at chosen points: a huge fill keeps the last page and
-    // pages ending in a page break ragged.
     show pagebreak: it => { ragged-fill; it }
-    body
+    content
     ragged-fill
+  }
+
+  if enabled and grid-cfg != none {
+    context {
+      let fs = if grid-cfg.font-size == auto { text.size.to-absolute() } else { grid-cfg.font-size.to-absolute() }
+      let lh = grid-cfg.line-height.to-absolute()
+      let leading = lh - fs
+      let par-lines = if grid-cfg.par-lines == auto {
+        calc.max(1, calc.round((par.spacing.to-absolute() + fs) / lh))
+      } else {
+        grid-cfg.par-lines
+      }
+      let par-gap = grid-gap(par-lines, lh, fs)
+      let metrics = (line-height: lh, font-size: fs, leading: leading, par-gap: par-gap)
+      set text(top-edge: 1em, bottom-edge: "baseline")
+      set par(leading: leading, spacing: par-gap)
+      place(top + left)[#flush-grid.update(metrics)]
+      run(body, metrics)
+      flush-grid.update(none)
+    }
+  } else {
+    run(body, none)
   }
   flush-enabled.update(false)
 }
